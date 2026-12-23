@@ -333,3 +333,50 @@ def test_get_new_updates_multistream():
     assert ocr_ready_result.product_type == ocr_ready_event["product_type"]
     assert ocr_ready_result.image_id == ocr_ready_event["image_id"]
     assert ocr_ready_result.json_url == ocr_ready_event["json_url"]
+
+
+def test_get_processed_since_resets_min_id_per_stream():
+    calls: list[tuple[str, str]] = []
+    product_update = {
+        "flavor": "off",
+        "user_id": "user1",
+        "action": "updated",
+        "comment": "comment",
+        "product_type": "food",
+        "code": "1",
+    }
+    ocr_ready = {
+        "product_type": "food",
+        "code": "1",
+        "image_id": "1",
+        "json_url": "https://example.com/1.json",
+    }
+
+    class RecordingRedisClient:
+        def xrange(
+            self, name: str, min: str = "-", max: str = "+", count: Optional[int] = None
+        ):
+            calls.append((name, min))
+            if name == "product_updates" and min == "1629878400000-0":
+                return [("1629878409000-0", product_update)]
+            if name == "ocr_ready" and min == "1629878400000-0":
+                return [("1629878405000-0", ocr_ready)]
+            return []
+
+    events = list(
+        get_processed_since(
+            cast(Redis, RecordingRedisClient()),
+            min_id="1629878400000-0",
+        )
+    )
+
+    assert [(e.stream, e.id) for e in events] == [
+        ("product_updates", "1629878409000-0"),
+        ("ocr_ready", "1629878405000-0"),
+    ]
+    assert calls == [
+        ("product_updates", "1629878400000-0"),
+        ("product_updates", "(1629878409000-0"),
+        ("ocr_ready", "1629878400000-0"),
+        ("ocr_ready", "(1629878405000-0"),
+    ]
