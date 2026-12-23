@@ -956,13 +956,19 @@ class API:
         if not isinstance(country, Country):
             country = Country[country]
 
+        if not isinstance(flavor, Flavor):
+            try:
+                flavor = Flavor(flavor)
+            except ValueError:
+                flavor = Flavor[flavor]
+
         if isinstance(version, APIVersion):
             version = version.value
 
         self.api_config = APIConfig(
             user_agent=user_agent,
             country=country,
-            flavor=Flavor[flavor],
+            flavor=flavor,
             version=version,
             environment=Environment[environment],
             username=username,
